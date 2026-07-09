@@ -8,14 +8,22 @@ export const setAccessToken = (token) => { accessToken = token; };
 export const getAccessToken = () => accessToken;
 export const registerAuthFailureHandler = (fn) => { onAuthFailure = fn; };
 
+const resolveBaseURL = () => {
+  const configured = import.meta.env.VITE_API_URL?.trim();
+  if (!configured) return '/api';
+
+  const normalized = configured.replace(/\/$/, '');
+  return normalized.endsWith('/api') ? normalized : `${normalized}/api`;
+};
+
 const api = axios.create({
-  baseURL: import.meta.env.VITE_API_URL || '/api',
+  baseURL: resolveBaseURL(),
   withCredentials: true, // send the refresh-token httpOnly cookie
 });
 
 // A bare client (no interceptors) for refresh calls to avoid recursion.
 const refreshClient = axios.create({
-  baseURL: import.meta.env.VITE_API_URL || '/api',
+  baseURL: resolveBaseURL(),
   withCredentials: true,
 });
 

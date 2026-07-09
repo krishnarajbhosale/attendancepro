@@ -45,12 +45,15 @@ app.use(helmet());
 // 2. CORS — allow the deployed frontend plus localhost for local testing
 const allowedOrigins = [
   process.env.FRONTEND_URL,
+  'https://attendancepro-frontend.vercel.app',
   'http://localhost:5173',
-].filter(Boolean);
+  'http://127.0.0.1:5173',
+].filter(Boolean).map((origin) => origin.replace(/\/$/, ''));
 
 app.use(cors({
   origin: (origin, callback) => {
-    if (!origin || allowedOrigins.includes(origin)) {
+    const normalizedOrigin = origin?.replace(/\/$/, '');
+    if (!origin || allowedOrigins.includes(normalizedOrigin)) {
       callback(null, true);
     } else {
       callback(new Error('CORS policy: origin not allowed.'));
