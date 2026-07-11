@@ -54,8 +54,24 @@
     font-family: Archivo, Inter, system-ui, sans-serif;
   }
 
+  /* Serif accent — used ONLY for the super-admin dashboard greeting, nowhere else. */
+  .font-fraunces {
+    font-family: Fraunces, Georgia, 'Times New Roman', serif;
+  }
+
   .tabular {
     font-variant-numeric: tabular-nums;
+  }
+
+  /* One-time entrance for dashboard stat cards (stagger via inline animation-delay). */
+  .animate-fade-up {
+    animation: fadeUp 400ms ease-out both;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .animate-fade-up {
+      animation: none;
+    }
   }
 
   /* Brand utilities — CSS variables so contrast never depends on Tailwind JIT alone */
@@ -175,4 +191,9 @@
 @keyframes shimmer {
   0% { background-position: 200% 0; }
   100% { background-position: -200% 0; }
+}
+
+@keyframes fadeUp {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: translateY(0); }
 }

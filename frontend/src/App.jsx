@@ -59,6 +59,7 @@ export default function App() {
       >
         <Route path="/admin/tenants" element={<Tenants />} />
         <Route path="/admin/tenants/new" element={<TenantForm />} />
+        <Route path="/admin/tenants/:id/edit" element={<TenantForm />} />
       </Route>
 
       <Route

@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 import { X } from 'lucide-react';
 
-export default function Modal({ open, onClose, title, children, footer }) {
+export default function Modal({ open, onClose, title, ariaLabel, children, footer }) {
   useEffect(() => {
     if (!open) return undefined;
     const onKey = (e) => {
@@ -23,7 +23,7 @@ export default function Modal({ open, onClose, title, children, footer }) {
       <div
         role="dialog"
         aria-modal="true"
-        aria-label={title}
+        aria-label={ariaLabel || (typeof title === 'string' ? title : undefined)}
         className="relative z-10 w-full max-w-md rounded-card border border-app-border bg-surface shadow-card"
       >
         <div className="flex items-center justify-between border-b border-app-border px-5 py-3">

@@ -20,9 +20,15 @@ export default {
           border: '#E3E6EF',
         },
         ink: {
-          DEFAULT: '#1A1F36',
+          DEFAULT: '#0B1E3D',  // primary dark — headers, sidebar, primary text
           muted: '#6B7280',
         },
+        // Part 8 dashboard brand palette (borrowed from the Siddhivinayak mark)
+        signal:   '#C8102E',  // brand red — inactive status, delete actions
+        vault:    '#C69A3D',  // gold — Pro plan badge, premium accents
+        verified: '#1E8E5A',  // green — ONLY the "Active" status dot/label
+        mist:     '#F4F6F9',  // page background
+        steel:    '#5B6B82',  // muted secondary text
         primary: {
           50: '#EEF0F8',
           100: '#DDE1F0',
