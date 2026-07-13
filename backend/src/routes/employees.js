@@ -1,9 +1,12 @@
 import express from 'express';
 import mongoose from 'mongoose';
-import { body } from 'express-validator';
+import { body, param } from 'express-validator';
 import { validate } from '../middleware/validate.js';
 import Employee from '../models/Employee.js';
 import Shift from '../models/Shift.js';
+import Payroll from '../models/Payroll.js';
+import DailyAttendance from '../models/DailyAttendance.js';
+import AttendanceLog from '../models/AttendanceLog.js';
 
 const router = express.Router();
 
@@ -185,6 +188,95 @@ router.patch('/:id/deactivate', async (req, res, next) => {
     if (!employee) return res.status(404).json({ error: 'Employee not found.' });
 
     return res.json({ message: 'Employee deactivated successfully.' });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// DELETE /api/employees/:id — permanent, cascading deletion (for mistakes / test data).
+// This sits alongside the soft-delete PATCH /:id/deactivate route above; it does not replace it.
+const deleteEmployeeValidation = [
+  param('id').isMongoId().withMessage('Invalid employee ID.'),
+  body('confirmName').trim().notEmpty().withMessage("Type the employee's name to confirm deletion."),
+];
+
+router.delete('/:id', deleteEmployeeValidation, validate, async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const { confirmName } = req.body;
+    const { tenantId } = req.user;
+
+    const employee = await Employee.findOne({ _id: id, tenantId });
+    if (!employee) {
+      return res.status(404).json({ error: 'Employee not found.' });
+    }
+
+    // Safety net — re-check the confirmation text on the backend too.
+    // Never trust that the frontend button being enabled is enough on its own.
+    const typed  = confirmName.trim().toLowerCase();
+    const actual = employee.name.trim().toLowerCase();
+    if (typed !== actual) {
+      return res.status(400).json({
+        error: 'Employee name does not match. Deletion cancelled for your safety.'
+      });
+    }
+
+    // Block permanent deletion if any finalized (locked) payroll exists for this employee.
+    // Finalized payroll is a real financial record — it must never be silently destroyed.
+    const hasFinalizedPayroll = await Payroll.exists({
+      tenantId, employeeId: id, status: 'finalized'
+    });
+    if (hasFinalizedPayroll) {
+      return res.status(409).json({
+        error:
+          'This employee has finalized payroll history and cannot be permanently deleted. ' +
+          'Use "Deactivate" instead — it removes them from active use while preserving their ' +
+          'salary records for compliance and audit purposes.'
+      });
+    }
+
+    const session = await mongoose.startSession();
+    try {
+      session.startTransaction();
+
+      // These run sequentially, not via Promise.all — a single session can only have one
+      // operation in flight at a time, so parallelizing them inside a transaction can throw
+      // a "transaction number does not match any in-progress transactions" error.
+      const dailyAttResult = await DailyAttendance.deleteMany(
+        { tenantId, employeeId: id }, { session }
+      );
+
+      // AttendanceLog is linked by employeeCode (the device's user-ID slot), not employeeId.
+      // We clean these up too — otherwise, if this device code is ever reassigned to a
+      // future employee, their attendance processing could pick up this deleted
+      // employee's old leftover punches and misattribute them.
+      const attLogResult = await AttendanceLog.deleteMany(
+        { tenantId, employeeCode: employee.employeeCode }, { session }
+      );
+
+      // Only draft payroll can exist at this point (finalized was already blocked above)
+      const payrollResult = await Payroll.deleteMany(
+        { tenantId, employeeId: id }, { session }
+      );
+
+      await Employee.findByIdAndDelete(id, { session });
+
+      await session.commitTransaction();
+
+      return res.json({
+        message: `${employee.name} has been permanently deleted.`,
+        deleted: {
+          dailyAttendanceRecords: dailyAttResult.deletedCount,
+          rawPunchLogs: attLogResult.deletedCount,
+          draftPayrollRecords: payrollResult.deletedCount,
+        }
+      });
+    } catch (err) {
+      await session.abortTransaction();
+      throw err;
+    } finally {
+      session.endSession();
+    }
   } catch (err) {
     next(err);
   }

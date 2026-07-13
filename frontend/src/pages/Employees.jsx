@@ -1,11 +1,12 @@
 import { useEffect, useState, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Search, UserPlus, Users } from 'lucide-react';
+import { Search, UserPlus, Users, Pencil, UserX, Trash2 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import api from '../api/axios.js';
 import { PageHeader, Card, Button, Input, TableSkeleton } from '../components/ui.jsx';
 import EmptyState from '../components/EmptyState.jsx';
 import Pagination from '../components/Pagination.jsx';
+import DeleteEmployeeModal from '../components/DeleteEmployeeModal.jsx';
 import { formatCurrency } from '../utils/format.js';
 
 export default function Employees() {
@@ -15,6 +16,8 @@ export default function Employees() {
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [deactivatingId, setDeactivatingId] = useState(null);
 
   const load = useCallback(async (searchTerm, pageNum) => {
     setLoading(true);
@@ -39,6 +42,23 @@ export default function Employees() {
   const handleSearch = (value) => {
     setSearch(value);
     setPage(1);
+  };
+
+  // Refresh the current page after a mutation without flashing the skeleton loader.
+  const reload = useCallback(() => load(search, page), [load, search, page]);
+
+  const handleDeactivate = async (emp) => {
+    if (!emp.isActive || deactivatingId) return;
+    setDeactivatingId(emp._id);
+    try {
+      await api.patch(`/employees/${emp._id}/deactivate`);
+      toast.success(`${emp.name} deactivated.`);
+      reload();
+    } catch (err) {
+      toast.error(err.response?.data?.error || 'Failed to deactivate employee');
+    } finally {
+      setDeactivatingId(null);
+    }
   };
 
   return (
@@ -95,6 +115,7 @@ export default function Employees() {
                   <th>Shift</th>
                   <th className="num">Salary</th>
                   <th>Status</th>
+                  <th className="text-right">Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -124,14 +145,58 @@ export default function Employees() {
                         {emp.isActive ? 'Active' : 'Inactive'}
                       </span>
                     </td>
+                    <td onClick={(e) => e.stopPropagation()}>
+                      <div className="flex items-center justify-end gap-1">
+                        <button
+                          onClick={() => navigate(`/employees/${emp._id}/edit`)}
+                          title="Edit employee"
+                          aria-label={`Edit ${emp.name}`}
+                          className="rounded-md p-1.5 text-steel hover:bg-mist hover:text-ink"
+                        >
+                          <Pencil size={16} />
+                        </button>
+                        <button
+                          onClick={() => handleDeactivate(emp)}
+                          disabled={!emp.isActive || deactivatingId === emp._id}
+                          title={emp.isActive
+                            ? 'Deactivate — keeps their records for compliance'
+                            : 'Already deactivated'}
+                          aria-label={`Deactivate ${emp.name}`}
+                          className="rounded-md p-1.5 text-steel hover:bg-mist hover:text-ink disabled:opacity-40 disabled:hover:bg-transparent"
+                        >
+                          <UserX size={16} />
+                        </button>
+                        <button
+                          onClick={() => setDeleteTarget(emp)}
+                          title="Delete — permanently removes everything"
+                          aria-label={`Delete ${emp.name}`}
+                          className="rounded-md p-1.5 text-steel hover:bg-signal/10 hover:text-signal"
+                        >
+                          <Trash2 size={16} />
+                        </button>
+                      </div>
+                    </td>
                   </tr>
                 ))}
               </tbody>
             </table>
             <Pagination pagination={pagination} onPageChange={setPage} />
+            <p className="border-t border-app-border px-4 py-2.5 text-xs text-steel">
+              <strong className="font-medium text-ink">Deactivate</strong> keeps their records for
+              compliance. <strong className="font-medium text-signal">Delete</strong> permanently
+              removes everything.
+            </p>
           </div>
         )}
       </Card>
+
+      <DeleteEmployeeModal
+        employee={deleteTarget}
+        isOpen={Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+        onDeleted={reload}
+        onDeactivateInstead={handleDeactivate}
+      />
     </div>
   );
 }

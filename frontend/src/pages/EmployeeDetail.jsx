@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Pencil, Phone, Briefcase, CalendarDays } from 'lucide-react';
+import { ArrowLeft, Pencil, UserX, Trash2, Phone, Briefcase, CalendarDays } from 'lucide-react';
 import toast from 'react-hot-toast';
 import {
   format, getDaysInMonth, startOfMonth, getDay,
@@ -9,6 +9,7 @@ import api from '../api/axios.js';
 import { PageHeader, Card, Button, Select, Field, Input } from '../components/ui.jsx';
 import { PageLoader } from '../components/Spinner.jsx';
 import Modal from '../components/Modal.jsx';
+import DeleteEmployeeModal from '../components/DeleteEmployeeModal.jsx';
 import { formatCurrency, formatMinutes, formatTime, MONTH_NAMES } from '../utils/format.js';
 import { getStatusMeta } from '../utils/status.js';
 
@@ -31,6 +32,8 @@ export default function EmployeeDetail() {
   const [editDay, setEditDay] = useState(null); // { day, record }
   const [editForm, setEditForm] = useState({ status: 'present', checkIn: '', checkOut: '', remarks: '' });
   const [saving, setSaving] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deactivating, setDeactivating] = useState(false);
 
   const loadEmployee = useCallback(async () => {
     try {
@@ -108,13 +111,31 @@ export default function EmployeeDetail() {
     }
   };
 
+  const handleDeactivate = async () => {
+    if (deactivating) return;
+    setDeactivating(true);
+    try {
+      await api.patch(`/employees/${id}/deactivate`);
+      toast.success(`${employee.name} deactivated.`);
+      await loadEmployee();
+    } catch (err) {
+      toast.error(err.response?.data?.error || 'Failed to deactivate employee');
+    } finally {
+      setDeactivating(false);
+    }
+  };
+
   if (loading) return <PageLoader />;
 
   return (
     <div>
       <PageHeader
         title={employee.name}
-        subtitle={`Employee Code: ${employee.employeeCode}`}
+        subtitle={
+          employee.isActive
+            ? `Employee Code: ${employee.employeeCode}`
+            : `Employee Code: ${employee.employeeCode} · Inactive`
+        }
         actions={
           <>
             <Button variant="secondary" onClick={() => navigate('/employees')}>
@@ -122,6 +143,24 @@ export default function EmployeeDetail() {
             </Button>
             <Button onClick={() => navigate(`/employees/${id}/edit`)}>
               <Pencil size={16} /> Edit
+            </Button>
+            {employee.isActive && (
+              <Button
+                variant="secondary"
+                onClick={handleDeactivate}
+                loading={deactivating}
+                title="Deactivate — keeps their records for compliance"
+              >
+                <UserX size={16} /> Deactivate
+              </Button>
+            )}
+            <Button
+              variant="secondary"
+              onClick={() => setDeleteOpen(true)}
+              className="!text-signal hover:!bg-signal/10"
+              title="Delete — permanently removes everything"
+            >
+              <Trash2 size={16} /> Delete
             </Button>
           </>
         }
@@ -260,6 +299,14 @@ export default function EmployeeDetail() {
           )}
         </div>
       </Modal>
+
+      <DeleteEmployeeModal
+        employee={employee}
+        isOpen={deleteOpen}
+        onClose={() => setDeleteOpen(false)}
+        onDeleted={() => navigate('/employees')}
+        onDeactivateInstead={handleDeactivate}
+      />
     </div>
   );
 }
